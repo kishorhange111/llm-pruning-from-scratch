@@ -200,7 +200,9 @@ def main(argv=None):
                "sparsity": sparsity_of(model), "ppl": perplexity(model, test, a.seqlen),
                "prune_s": secs, "layers": rep}  # fmt: skip
         if pat == "2:4" and method == "sparsegpt":  # real sparse kernels, end to end
-            x = test[:, : 8 * a.seqlen].reshape(8, a.seqlen).cuda()
+            x = (
+                test[:, : 2 * a.seqlen].reshape(2, a.seqlen).cuda()
+            )  # logits of 8 x 2048 OOM a 24 GB L4
             try:
                 row["prefill_dense_ms"] = bench(model, x, iters=10)
                 to_semi_structured(model)
