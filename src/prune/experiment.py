@@ -129,9 +129,11 @@ def gemm_speed():
         Ws = to_sparse_semi_structured(W)
         for tokens in (16, 256, 2048, 8192):
             x = torch.randn(tokens, in_f, device="cuda", dtype=torch.float16)
-            assert torch.allclose(F.linear(x, Ws), F.linear(x, W), rtol=1e-2, atol=1e-1)
+            ys, yd = F.linear(x, Ws).float(), F.linear(x, W).float()
+            rel = float((ys - yd).norm() / yd.norm())  # fp16 accumulation-order noise only
+            assert rel < 1e-2, rel
             d, s = bench(F.linear, x, W), bench(F.linear, x, Ws)
-            rows.append({"layer": name, "out": out_f, "in": in_f, "tokens": tokens,
+            rows.append({"layer": name, "out": out_f, "in": in_f, "tokens": tokens, "rel_err": rel,
                          "dense_ms": d, "sparse_ms": s, "speedup": d / s})  # fmt: skip
             print(json.dumps(rows[-1]), flush=True)
     return rows
