@@ -28,7 +28,7 @@ from .sequential import prune_blocks, sparsity_of
 def wikitext(tok, split):
     from datasets import load_dataset
 
-    ds = load_dataset("wikitext", "wikitext-2-raw-v1", split=split)
+    ds = load_dataset("Salesforce/wikitext", "wikitext-2-raw-v1", split=split)
     return tok("\n\n".join(ds["text"]), return_tensors="pt").input_ids
 
 
