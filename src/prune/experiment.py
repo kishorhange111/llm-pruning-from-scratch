@@ -33,7 +33,7 @@ def wikitext(tok, split):
 
 
 @torch.no_grad()
-def perplexity(model, ids, seqlen=2048, bs=4):
+def perplexity(model, ids, seqlen=2048, bs=1):
     n = ids.shape[1] // seqlen
     ids = ids[:, : n * seqlen].reshape(n, seqlen)
     nll, count = 0.0, 0
