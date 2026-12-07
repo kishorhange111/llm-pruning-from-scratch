@@ -13,7 +13,6 @@ not digit for digit with theirs. Every pruned row reloads the dense weights firs
 from __future__ import annotations
 
 import argparse
-import copy
 import json
 import os
 import time
@@ -175,7 +174,8 @@ def main(argv=None):
 
     tok = AutoTokenizer.from_pretrained(a.model)
     model = AutoModelForCausalLM.from_pretrained(a.model, torch_dtype=torch.float16).cuda().eval()
-    dense = copy.deepcopy(model.model.layers.state_dict())
+    # a CPU copy: on the GPU it costs as much as the layers themselves and OOMs 3B on 24 GB
+    dense = {k: v.detach().cpu().clone() for k, v in model.model.layers.state_dict().items()}
     test = wikitext(tok, "test")
     if a.eval_windows:
         test = test[:, : a.eval_windows * a.seqlen]
