@@ -41,3 +41,40 @@ pip install -e ".[gpu]"
 python -m prune.experiment --model Qwen/Qwen2.5-0.5B --out results/qwen0.5b --sweep 0.3 0.4 0.6 0.7 0.8
 python -m prune.experiment --speed-only --out results/speed     # 2:4 kernels; Ampere or newer
 ```
+
+## Results
+
+Qwen2.5 base models, pruned once with no retraining. Calibration uses 128 random 2048-token windows from the WikiText-2 train split. The tables report perplexity on the full WikiText-2 test set (2048-token windows). Every linear layer inside the transformer blocks is pruned; embeddings and the LM head are not. The run used one NVIDIA L4. Raw rows, including per-layer relative output error, are in `results/*/results.jsonl`.
+
+**50% sparsity, three patterns, three model sizes** (WikiText-2 perplexity, lower is better):
+
+| model (dense ppl) | pattern | magnitude | Wanda | SparseGPT |
+|---|---|---|---|---|
+| Qwen2.5-0.5B (13.07) | unstructured | 468.8 | 22.93 | **17.46** |
+| | 4:8 | 2866 | 37.61 | **20.60** |
+| | 2:4 | 6154 | 74.97 | **26.08** |
+| Qwen2.5-1.5B (9.26) | unstructured | 275.1 | 13.40 | **11.65** |
+| | 4:8 | 389.2 | 19.39 | **13.85** |
+| | 2:4 | 3314 | 36.55 | **16.91** |
+| Qwen2.5-3B (8.03) | unstructured | 100.8 | 10.83 | **9.67** |
+| | 2:4 | 25933 | 21.44 | **12.62** |
+
+3B at 4:8 was not run (compute budget). The 2:4-kernel speed check ran out of memory at 3B, so kernel timings are reported for 0.5B and 1.5B only.
+
+**Unstructured sparsity sweep, Qwen2.5-0.5B** (dense 13.07):
+
+| sparsity | 30% | 40% | 50% | 60% | 70% | 80% |
+|---|---|---|---|---|---|---|
+| magnitude | 21.75 | 64.44 | 468.8 | 11145 | 283802 | 147221 |
+| Wanda | 14.08 | 15.99 | 22.93 | 72.63 | 374.1 | 3599 |
+| SparseGPT | **13.74** | **14.88** | **17.46** | **29.50** | **100.1** | **446.2** |
+
+**What the numbers show**
+
+- **SparseGPT < Wanda < magnitude in every cell.** This is the same order the CPU unit test checks on synthetic outlier data. Magnitude pruning is unusable at 50% on Qwen2.5: the activation-outlier argument above in practice.
+- **Larger models prune better.** SparseGPT at 50% unstructured costs 1.34× dense perplexity at 0.5B, 1.26× at 1.5B and 1.20× at 3B. For Wanda the costs are 1.75×, 1.45× and 1.35×.
+- **Structure costs accuracy:** unstructured < 4:8 < 2:4. The OBS weight update matters most under the tightest pattern. At 2:4, SparseGPT beats Wanda by roughly 2× at every size: 26.08 vs 74.97 (0.5B), 16.91 vs 36.55 (1.5B), 12.62 vs 21.44 (3B).
+- **The curve breaks after 50–60%.** SparseGPT stays within 14% of dense up to 40% sparsity, then degrades quickly.
+- Pruning time on the L4: SparseGPT takes 1.5–1.9× as long as Wanda (78 s vs 42 s at 0.5B, 437 s vs 298 s at 3B), almost all of it in the Cholesky solves and column sweeps.
+
+**2:4 sparse kernels on an L4: no speedup.** The test is `torch.sparse.to_sparse_semi_structured`, fp16, PyTorch 2.14, on 7B- and 70B-shaped layers (`results/speed/gemm.json`). The 2:4 GEMM is *slower* than dense cuBLAS in 23 of 24 shapes. The ratio is 0.06–0.92× and reaches 1.01× only once (7B qkv, 8192 tokens). End to end, the 2:4 Qwen2.5-0.5B prefills 2 × 2048 tokens in 204 ms vs 126 ms dense. The 1.5B model gets 300 ms vs 323 ms (1.08×). Perplexity with the compressed kernels matches the masked dense model to four digits (16.9109 vs 16.9113 at 1.5B), so the compression is exact. The speedups reported for 2:4 come from A100/H100 with cuSPARSELt. On this Ada GPU and this backend, 2:4 saves memory, not time.
