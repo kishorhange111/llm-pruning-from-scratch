@@ -57,9 +57,10 @@ Qwen2.5 base models, pruned once with no retraining. Calibration uses 128 random
 | | 4:8 | 389.2 | 19.39 | **13.85** |
 | | 2:4 | 3314 | 36.55 | **16.91** |
 | Qwen2.5-3B (8.03) | unstructured | 100.8 | 10.83 | **9.67** |
+| | 4:8 | 38333 | 14.20 | **10.89** |
 | | 2:4 | 25933 | 21.44 | **12.62** |
 
-3B at 4:8 was not run (compute budget). The 2:4-kernel speed check ran out of memory at 3B, so kernel timings are reported for 0.5B and 1.5B only.
+The 2:4-kernel speed check ran out of memory at 3B, so kernel timings are reported for 0.5B and 1.5B only.
 
 **Unstructured sparsity sweep, Qwen2.5-0.5B** (dense 13.07):
 
@@ -73,7 +74,7 @@ Qwen2.5 base models, pruned once with no retraining. Calibration uses 128 random
 
 - **SparseGPT < Wanda < magnitude in every cell.** This is the same order the CPU unit test checks on synthetic outlier data. Magnitude pruning is unusable at 50% on Qwen2.5: the activation-outlier argument above in practice.
 - **Larger models prune better.** SparseGPT at 50% unstructured costs 1.34× dense perplexity at 0.5B, 1.26× at 1.5B and 1.20× at 3B. For Wanda the costs are 1.75×, 1.45× and 1.35×.
-- **Structure costs accuracy:** unstructured < 4:8 < 2:4. The OBS weight update matters most under the tightest pattern. At 2:4, SparseGPT beats Wanda by roughly 2× at every size: 26.08 vs 74.97 (0.5B), 16.91 vs 36.55 (1.5B), 12.62 vs 21.44 (3B).
+- **Structure costs accuracy:** unstructured < 4:8 < 2:4 for Wanda and SparseGPT at every size. Magnitude is too broken for the order to mean anything: at 3B its 4:8 perplexity, 38333, is worse than its 2:4 one. The OBS weight update matters most under the tightest pattern. At 2:4, SparseGPT beats Wanda by roughly 2× at every size: 26.08 vs 74.97 (0.5B), 16.91 vs 36.55 (1.5B), 12.62 vs 21.44 (3B).
 - **The curve breaks after 50–60%.** SparseGPT stays within 14% of dense up to 40% sparsity, then degrades quickly.
 - Pruning time on the L4: SparseGPT takes 1.5–1.9× as long as Wanda (78 s vs 42 s at 0.5B, 437 s vs 298 s at 3B), almost all of it in the Cholesky solves and column sweeps.
 
